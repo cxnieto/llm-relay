@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-relay"
+version = "0.1.0"
+description = "A gateway for language models: fallback, budgets that hold under load, cache and metrics."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Christian Xavier Nieto" }]
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.115", "httpx>=0.27", "sniffio>=1.3", "uvicorn>=0.30"]
+keywords = ["llm", "gateway", "openai-compatible", "fallback", "circuit-breaker", "observability"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+llm-relay = "llm_relay.cli:main"
+
+[project.urls]
+Repository = "https://github.com/cxnieto/llm-relay"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_relay"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

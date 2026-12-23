@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llm-relay</title>
+<style>
+  :root { --bg:#0a0f1e; --panel:#111930; --line:#24304f; --text:#e8ecf6; --muted:#8892b0; --mint:#64ffda; --blue:#6d8cff; --warn:#ff9f68 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui,sans-serif }
+  main { max-width:1080px; margin:0 auto; padding:36px 20px 72px }
+  header { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:baseline; justify-content:space-between; margin-bottom:24px }
+  h1 { font-size:22px; margin:0 } h2 { font-size:15px; font-weight:600; margin:36px 0 10px }
+  select { background:var(--panel); color:inherit; border:1px solid var(--line); border-radius:6px; font:inherit; padding:5px 8px }
+  :focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+  dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:20px; margin:0 }
+  dt { color:var(--muted); font-size:14px } dd { margin:0; font-size:27px; font-variant-numeric:tabular-nums }
+  svg { display:block; width:100%; height:150px; border-bottom:1px solid var(--line) }
+  .legend { display:flex; gap:20px; color:var(--muted); font-size:14px; margin-top:8px }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:7px }
+  .scroll { overflow-x:auto } table { border-collapse:collapse; width:100% }
+  th,td { text-align:left; padding:7px 20px 7px 0; border-bottom:1px solid var(--line); white-space:nowrap }
+  th { color:var(--muted); font-weight:500 } .n { text-align:right; font-variant-numeric:tabular-nums }
+  .bad { color:var(--warn) } .muted { color:var(--muted) }
+  progress { appearance:none; width:180px; height:8px; vertical-align:middle; border:0; border-radius:4px; background:var(--line) }
+  progress::-webkit-progress-bar { background:var(--line); border-radius:4px } progress::-webkit-progress-value { background:var(--mint); border-radius:4px }
+  progress::-moz-progress-bar { background:var(--mint); border-radius:4px }
+</style>
+<main>
+  <header><h1>llm-relay</h1><label class="muted">Show <select id="hours"><option value="1">last hour</option><option value="24" selected>last day</option><option value="168">last week</option></select></label></header>
+  <p id="problem" class="bad" role="alert" hidden></p>
+  <div id="out"></div>
+</main>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const $ = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const usd = v => "$" + (v && v < 0.01 ? v.toFixed(5) : v.toFixed(2)), ms = v => v == null ? "–" : v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
+const out = document.querySelector("#out"), problem = document.querySelector("#problem"), hours = document.querySelector("#hours");
+const SERIES = [["provider", "Answered by a provider", "var(--mint)"], ["cache", "From cache or shared", "var(--blue)"], ["failed", "Failed or rejected", "var(--warn)"]];
+const key = location.hash.slice(1);
+
+function table(head, rows) {
+  const cell = (tag, v) => { const n = typeof v === "object" && !(v instanceof Node) ? v : { textContent: v }; return v instanceof Node ? $(tag, {}, v) : $(tag, n); };
+  return $("div", { className: "scroll" }, $("table", {}, $("tr", {}, ...head.map(h => cell("th", h))), ...rows.map(r => $("tr", {}, ...r.map(v => cell("td", v))))));
+}
+const num = textContent => ({ textContent, className: "n" });
+
+function chart(bars) {
+  const svg = document.createElementNS(NS, "svg"), top = Math.max(1, ...bars.map(b => b.provider + b.cache + b.failed));
+  svg.setAttribute("viewBox", `0 0 ${bars.length * 10} 100`); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Calls over time");
+  bars.forEach((bar, i) => {
+    let y = 100;
+    const g = document.createElementNS(NS, "g"), title = document.createElementNS(NS, "title");
+    title.textContent = SERIES.map(([k, name]) => `${name}: ${bar[k]}`).join("\n"); g.append(title);
+    for (const [k, , color] of SERIES) {
+      if (!bar[k]) continue;
+      const h = bar[k] / top * 96, r = document.createElementNS(NS, "rect");
+      y -= h;
+      for (const [a, v] of Object.entries({ x: i * 10 + 1, y, width: 8, height: Math.max(0.5, h - 0.8), style: `fill:${color}` })) r.setAttribute(a, v);
+      g.append(r);
+    }
+    svg.append(g);
+  });
+  return svg;
+}
+
+function render(s) {
+  const tiles = [["Calls", s.calls], ["Changed provider", s.rescued], ["Cached or shared", s.from_cache], ["Spent", usd(s.usd)], ["Cache saved", usd(s.saved_usd)], ["Typical time", ms(s.p50_ms)], ["95% under", ms(s.p95_ms)]];
+  out.replaceChildren(
+    $("dl", {}, ...tiles.map(([k, v]) => $("div", {}, $("dt", { textContent: k }), $("dd", { textContent: v })))),
+    $("h2", { textContent: "Calls over time" }), chart(s.timeline),
+    $("div", { className: "legend" }, ...SERIES.map(([, name, color]) => $("span", {}, $("i", { style: `background:${color}` }), name))),
+    $("h2", { textContent: "Providers" }),
+    table(["Provider", "State", num("Calls"), num("Errors"), num("Spent")], Object.entries(s.states).map(([name, state]) => {
+      const t = s.targets[name] || { calls: 0, errors: 0, nanos: 0 };
+      return [name, { textContent: { closed: "working", open: "not used, it keeps failing", "half-open": "being tested" }[state], className: state === "closed" ? "" : "bad" }, num(t.calls), num(t.calls ? `${Math.round(t.errors / t.calls * 100)}%` : "–"), num(usd(t.nanos / 1e9))];
+    })),
+    $("h2", { textContent: "Budget today" }),
+    table(["Client", "Spent", "Limit"], s.clients.map(c => [c.name, usd(c.usd), c.limit == null ? "none" : $("span", {}, $("progress", { max: c.limit || 1, value: c.usd }), ` ${usd(c.limit)}`)])),
+    $("h2", { textContent: "Last calls" }),
+    table(["Time", "Client", "Route", "Path", num("Tokens"), num("Cost"), num("Took")], s.recent.map(c => {
+      const path = c.source !== "provider" ? (c.source === "cache" ? "cache" : "shared with another call") : c.attempts.map(a => a.result === "ok" ? a.target : `${a.target} (${a.result})`).join(" → ") || "rejected: over the budget";
+      return [new Date(c.at * 1000).toLocaleTimeString(), c.client, c.route, { textContent: path, className: c.status === 200 ? "" : "bad" }, num(c.prompt + c.completion || "–"), num(usd(c.nanos / 1e9)), num(ms(c.ms))];
+    })));
+}
+
+async function load() {
+  try {
+    const r = await fetch(`/api/stats?hours=${hours.value}`, key ? { headers: { Authorization: `Bearer ${key}` } } : {});
+    if (r.status === 401) throw new Error("Add the admin key to the address, after a #");
+    if (!r.ok) throw new Error(`Server error ${r.status}`);
+    render(await r.json()); problem.hidden = true;
+  } catch (e) { problem.textContent = e.message; problem.hidden = false; }
+}
+hours.onchange = load; load(); setInterval(load, 5000);
+</script>
+</html>

@@ -1,0 +1,32 @@
+[relay]
+database = "relay.db"
+failures_to_open = 3
+open_seconds = 30
+# admin_key_env = "RELAY_ADMIN_KEY"
+
+[targets.local]
+url = "http://localhost:11434/v1"
+model = "qwen2.5:7b"
+max_output = 1024
+timeout = 120
+
+# Any API that speaks the format of OpenAI works. Prices are in dollars per million tokens.
+[targets.cloud]
+url = "https://api.example.com/v1"
+model = "some-model"
+key_env = "CLOUD_API_KEY"
+input_price = 0.15
+output_price = 0.60
+max_output = 1024
+timeout = 30
+
+[routes.chat]
+targets = ["local", "cloud"]
+
+[routes.classify]
+targets = ["local", "cloud"]
+cache_seconds = 86400
+
+[clients.website]
+key_env = "WEBSITE_KEY"
+daily_usd = 0.50
