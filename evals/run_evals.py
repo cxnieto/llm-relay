@@ -15,7 +15,6 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from pathlib import Path
 
 import httpx
 import uvicorn
@@ -81,7 +80,7 @@ class Lab:
         targets = {f"p{i}": {"url": f"{serve(p)}/v1", "model": "m", **price} for i, p in enumerate(self.providers)}
         self.config = Config.read(
             {
-                "relay": {"database": str(Path(folder) / f"{id(self)}.db"), **relay},
+                "relay": {"database": tempfile.mkdtemp(dir=folder) + "/relay.db", **relay},
                 "targets": targets,
                 "routes": {"one": {"targets": ["p0"]}, "three": {"targets": list(targets)}}
                 | {"same": {"targets": ["p0"], "cache_seconds": 60}},
