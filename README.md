@@ -62,7 +62,8 @@ A test also found that after a timeout there was no money reserved for the secon
 
 ## Limits
 
-- The budget holds if the provider respects `max_tokens`. Reasoning models that charge for hidden tokens can go over it.
+- The budget holds if the provider respects the limit of tokens. The reasoning models of OpenAI reject `max_tokens`: set `limit_field = "max_completion_tokens"` in their target, which also counts the hidden tokens.
+- An image sent as a link weighs more than its address, so the reserve falls short for it. What it really cost is counted when the answer comes.
 - The state of each provider and the sharing of equal calls live in memory, so they are not shared between processes. The budget and the cache are.
 - If the relay is killed in the middle of a call, what it had reserved stays as spent until the next day.
 - Streaming can read from the cache but does not write to it.

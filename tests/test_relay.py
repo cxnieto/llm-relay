@@ -361,7 +361,7 @@ def test_bad_bodies(world, body):
 
 def test_answers_asked_n_times_are_reserved_n_times(world):
     target = world.config.targets["a"]
-    assert worst(target, {"messages": [{}], "n": 3}) - worst(target, {"messages": [{}]}) == 2 * 50 * 2000
+    assert worst(target, {"messages": [{}], "n": 3}) - worst(target, {"messages": [{}], "n": 1}) == 2 * 50 * 2000
 
 
 def test_prompts_are_not_stored(world, tmp_path):
@@ -409,3 +409,23 @@ def test_a_client_whose_key_is_not_set_gets_no_access(monkeypatch):
     world = World(RAW | {"clients": {"web": {"key_env": "WEB_KEY"}}})
     with TestClient(create_app(world.config, world.relay)) as http:
         assert http.get("/v1/models", headers={"Authorization": "Bearer "}).status_code == 401
+
+
+def test_a_reasoning_model_gets_its_own_limit_field():
+    raw = {**RAW, "targets": {**RAW["targets"], "a": {**RAW["targets"]["a"], "limit_field": "max_completion_tokens"}}}
+    world = World(raw)
+    world.do["a"] = fail(500)
+    world.ask(max_tokens=20)
+    (_, first), (_, second) = world.seen
+    assert first["max_completion_tokens"] == 20 and "max_tokens" not in first
+    assert second["max_tokens"] == 20 and "max_completion_tokens" not in second
+    with pytest.raises(ValueError, match="limit_field"):
+        Config.read({**RAW, "targets": {"a": {**RAW["targets"]["a"], "limit_field": "max"}}})
+
+
+def test_everything_that_is_sent_counts_for_the_reserve(world):
+    target = world.config.targets["a"]
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    assert (
+        worst(target, body | {"functions": [{"name": "f", "description": "x" * 500}]}) >= worst(target, body) + 500_000
+    )

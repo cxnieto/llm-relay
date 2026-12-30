@@ -78,7 +78,7 @@ def check(body: object) -> dict:
 def limits(target: Target, body: dict) -> tuple[int, int]:
     """The most tokens a call can use. A token is at least one byte, so the bytes are a safe limit for the prompt."""
     asked = body.get("max_completion_tokens") or body.get("max_tokens") or target.max_output
-    prompt = len(json.dumps({k: body[k] for k in ("messages", "tools", "response_format") if k in body}).encode())
+    prompt = len(json.dumps(body).encode())
     return prompt, min(asked, target.max_output) * (body.get("n") or 1)
 
 
@@ -258,9 +258,10 @@ class Relay:
         )
 
     def _request(self, http: httpx.AsyncClient, call: Call, target: Target, stream: bool) -> httpx.Request:
-        body = {k: v for k, v in call.body.items() if k not in ("max_completion_tokens", "stream", "stream_options")}
+        ours = ("max_tokens", "max_completion_tokens", "stream", "stream_options")
+        body = {k: v for k, v in call.body.items() if k not in ours}
         per_answer = limits(target, call.body)[1] // (call.body.get("n") or 1)
-        body |= {"model": target.model, "max_tokens": per_answer, "stream": stream}
+        body |= {"model": target.model, target.limit_field: per_answer, "stream": stream}
         if stream:
             body["stream_options"] = {"include_usage": True}
         url = f"{target.url.rstrip('/')}/chat/completions"

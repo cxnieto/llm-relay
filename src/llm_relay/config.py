@@ -22,6 +22,7 @@ class Target:
     output_price: float = 0.0
     max_output: int = 1024
     timeout: float = 60.0
+    limit_field: str = "max_tokens"  # the reasoning models of OpenAI only take max_completion_tokens
 
     def cost(self, prompt: int, completion: int) -> int:
         """In billionths of a dollar: whole numbers, so adding up a million calls loses nothing."""
@@ -67,6 +68,8 @@ class Config:
         for t in targets.values():
             if not t.url.startswith(("http://", "https://")):
                 raise ValueError(f"target {t.name}: the url has to start with http:// or https://")
+            if t.limit_field not in ("max_tokens", "max_completion_tokens"):
+                raise ValueError(f"target {t.name}: limit_field has to be max_tokens or max_completion_tokens")
         routes = {}
         for name, r in raw.get("routes", {}).items():
             missing = [t for t in r["targets"] if t not in targets]

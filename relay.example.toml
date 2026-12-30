@@ -18,6 +18,7 @@ key_env = "CLOUD_API_KEY"
 input_price = 0.15
 output_price = 0.60
 max_output = 1024
+# limit_field = "max_completion_tokens"  # for the reasoning models of OpenAI, which reject max_tokens
 timeout = 30
 
 [routes.chat]
